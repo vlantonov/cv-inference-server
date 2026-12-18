@@ -42,7 +42,7 @@ build-test:
     # digit image with fixed weights, so it must recognise the known digit (7).
     # Cheap (<1s, no extra deps) and mirrors the GitHub Actions build-test job.
     - ./build/bin/cvis-mnist-demo | tee demo.out
-    - grep -q "predicted digit: 7" demo.out
+    - 'grep -q "predicted digit: 7" demo.out'
 
 # ---------------------------------------------------------------------------
 # Sanitizer matrix: TSan and ASan/UBSan.

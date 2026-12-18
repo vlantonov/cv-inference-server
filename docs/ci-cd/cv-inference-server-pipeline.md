@@ -1,13 +1,66 @@
-# cv-inference-server — Documentation publishing pipeline
+# cv-inference-server — CI/CD pipeline notes
 
 How the Doxygen HTML documentation is built and published to **both** GitHub
 Pages and GitLab Pages. The project is CPU-only and free-tier safe: the entire
 docs toolchain is plain apt packages, and no source / CMake / Doxygen config is
 changed to publish.
 
-> Scope: this document covers only the *docs publishing* jobs. The build-test,
-> sanitizer, and release pipelines are documented alongside their own files
+> Scope: this document covers the *docs publishing* jobs plus the **MNIST demo
+> smoke check and packaging** notes below. The build-test, sanitizer, and
+> release pipelines are documented inline in their own files
 > (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.gitlab-ci.yml`).
+
+## MNIST demo smoke check (build-test stage)
+
+The always-built `cvis-mnist-demo` example (built under `CVIS_BUILD_EXAMPLES=ON`,
+default ON) and the `MnistBackend` it exercises are already compiled and the new
+unit tests already run as part of the default CPU `build-test` job — they are in
+the default build, so no extra configure flags are needed.
+
+On top of that, the `build-test` job runs a tiny deterministic **smoke check**:
+
+```sh
+./build/bin/cvis-mnist-demo | tee demo.out
+grep -q "predicted digit: 7" demo.out
+```
+
+The demo drives the real `DynamicBatcher -> Scheduler -> MnistBackend -> demux`
+pipeline on the bundled `digit_7.pgm`. Weights and input are fixed, so the
+prediction is deterministic; the job fails if the known digit (7) is not
+recognised. This is cheap (<1 s, no extra dependencies) and catches a silently
+broken example/backend wiring that unit tests alone might not surface
+end-to-end. It is mirrored in both `.github/workflows/ci.yml` and
+`.gitlab-ci.yml`.
+
+> The offline weights-regeneration tool under `tools/train_mnist_mlp/` is
+> build-time-only tooling (not a repo build dependency) and is intentionally
+> **not** wired into CI.
+
+## Packaging (CPack TGZ)
+
+The release-on-tag workflow (`.github/workflows/release.yml`) packages a
+versioned TGZ via `cpack -G TGZ --config build/CPackConfig.cmake`. The MNIST
+demo ships coherently in that artifact:
+
+- `bin/cvis-mnist-demo` — via `install(TARGETS cvis_mnist_demo RUNTIME
+  DESTINATION bin COMPONENT applications)`.
+- `share/cv-inference-server/mnist/*.pgm` — the bundled digit assets, via
+  `install(DIRECTORY assets/ DESTINATION share/cv-inference-server/mnist
+  COMPONENT applications)`.
+
+The installed layout (`bin/` + `share/cv-inference-server/mnist/`) matches the
+demo's runtime asset fallback (`../share/cv-inference-server/mnist/digit_7.pgm`
+relative to the binary), so the packaged demo finds its default image. Build
+binaries emit to `build/bin/`, but the install `DESTINATION`s are relative
+(`bin`, `share/...`), so the `build/bin` output layout does not affect the
+package. Reproduce a packaging dry run locally with:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+cpack -G TGZ --config build/CPackConfig.cmake -B dist
+tar tzf dist/cv-inference-server-*-Linux-*.tar.gz
+```
 
 ## Docs toolchain
 

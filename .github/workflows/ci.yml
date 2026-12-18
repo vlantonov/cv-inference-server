@@ -55,8 +55,16 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
-  # ---------------------------------------------------------------------------
-  # Sanitizer matrix: ThreadSanitizer and AddressSanitizer/UBSan.
+      # Portfolio smoke check for the always-built MNIST example. It drives the
+      # REAL DynamicBatcher -> Scheduler -> MnistBackend -> demux pipeline on a
+      # bundled 28x28 digit image. Weights and input are fixed, so the output is
+      # deterministic -- assert it recognises the known digit (7). This is cheap
+      # (<1s, no extra deps) and catches a silently broken example/backend
+      # wiring that the unit tests alone might not surface end-to-end.
+      - name: Smoke-test MNIST demo (deterministic prediction)
+        run: |
+          ./build/bin/cvis-mnist-demo | tee demo.out
+          grep -q "predicted digit: 7" demo.out
   #
   # QA defect D-1: on high-ASLR-entropy kernels the instrumented binary aborts
   # with "ThreadSanitizer: unexpected memory mapping". Two-part fix:

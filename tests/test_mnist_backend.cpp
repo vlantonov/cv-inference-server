@@ -271,6 +271,49 @@ TEST(MnistBackend, NullRequestIsInternalError) {
     EXPECT_EQ(result.error().code, core::StatusCode::kInternal);
 }
 
+// Edge case within the contract: an empty batch must yield an empty response
+// vector (not an error, no crash) while still counting the call. Not covered by
+// any existing case.
+TEST(MnistBackend, EmptyBatchReturnsEmpty) {
+    backends::MnistBackend backend = makeLoadedBackend();
+    auto result = backend.executeBatch({});
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(result.value().empty());
+    EXPECT_EQ(backend.batchCallCount(), 1u);
+}
+
+// FR-36, AC-9: the model is selectable through the BackendFactory by its
+// stable name "mnist" (no recompile) and the factory-produced instance is a
+// *working* classifier, not just a registered name. Independent of the direct
+// MnistBackend construction used by the other tests.
+TEST(MnistBackend, FactoryByNameProducesWorkingBackend) {
+    namespace g = test::mnist_golden;
+    backends::BackendFactory factory;
+    factory.registerBuiltins();
+
+    ASSERT_TRUE(factory.has("mnist"));
+    auto created = factory.create("mnist");
+    ASSERT_TRUE(created.has_value());
+    ASSERT_NE(created.value(), nullptr);
+
+    backends::IInferenceBackend& backend = *created.value();
+    backends::ModelConfig cfg;
+    cfg.model_id = "mnist";
+    cfg.backend = "mnist";
+    ASSERT_TRUE(backend.load(cfg).ok());
+    EXPECT_EQ(backend.metadata().backend, "mnist");
+
+    const core::InferRequest req = makeImageRequest("factory", g::kImage);
+    const core::InferRequest* ptr = &req;
+    auto result = backend.executeBatch({&ptr, 1});
+    ASSERT_TRUE(result.has_value());
+    ASSERT_EQ(result.value().size(), 1u);
+    const core::InferResponse& resp = result.value().front();
+    ASSERT_TRUE(resp.status.ok());
+    ASSERT_EQ(resp.outputs.size(), 1u);
+    EXPECT_EQ(argmax(readLogits(resp.outputs.front())), g::kExpectedLabel);
+}
+
 // FR-40, AC-10: drive the real DynamicBatcher -> Scheduler -> MnistBackend
 // pipeline and verify the demuxed result + correlation id.
 TEST(MnistBackend, PipelineThroughScheduler) {

@@ -6,6 +6,62 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-19
+
+A real, dependency-free CV model now runs on the **default CPU build** and is
+exercised in CI, turning the "serving pipeline" slice into an end-to-end CV demo
+a reviewer can actually run — while preserving the honest, dependency-free CPU
+promise and the gated/deferred buckets.
+
+### Added
+
+- **Real MNIST classifier backend (`MnistBackend`).** A genuine, dependency-free
+  MNIST digit classifier: a 2-layer MLP (`input {N,1,28,28}` float32 normalised to
+  `[0,1]` → `Dense(32)+ReLU → Dense(10)` → `logits {N,10}`), registered in the
+  backend factory under the stable name **`"mnist"`** as an always-built builtin
+  alongside `FakeBackend`. Weights are maintainer-trained offline (~96.7% MNIST
+  **test** accuracy) and embedded as a committed C++ source — no runtime file IO
+  and **no new mandatory dependency**. A capability demonstrator, not a
+  production-grade classifier (FR-32–FR-38, design `docs/design/cv-model.md`).
+- **`cvis-mnist-demo` example app.** A new always-built example (built when
+  `CVIS_BUILD_EXAMPLES=ON`, default ON) that drives the **real**
+  `DynamicBatcher → Scheduler → MnistBackend → demux` pipeline on a bundled 28×28
+  PGM digit image and prints the predicted digit plus softmax probabilities, with a
+  dependency-free PGM loader. Ten bundled samples
+  `apps/mnist_demo/assets/digit_0.pgm` … `digit_9.pgm`, each classified correctly
+  (FR-39/FR-40; `apps/mnist_demo/README.md`).
+- **`"mnist"` in the server default config.** The always-built classifier is added
+  to `cvis-server`'s default config, so the server serves it where gRPC is enabled.
+- **`CVIS_BUILD_EXAMPLES` CMake option** (default ON) gating the example apps.
+- **MNIST backend unit tests.** New `tests/test_mnist_backend.cpp`: golden argmax +
+  logits within 1e-3, determinism, batching, input-contract rejection paths,
+  per-request demux, pipeline integration, factory-by-name, and empty-batch. The
+  suite is now **46 GoogleTest tests** (was 34).
+- **Deterministic MNIST demo smoke check in CI.** CI runs `cvis-mnist-demo` and
+  asserts `predicted digit: 7` for the bundled default image.
+- **Offline weight regeneration tool.** `tools/train_mnist_mlp/` reproduces the
+  embedded weights (and the ten sample PGMs) from public MNIST. It is a
+  **build-time-only** developer tool — **not** a repo build dependency and **not**
+  run in CI; only the maintainer's derived numeric weights are redistributed (R-4).
+
+### Changed
+
+- **Executables now emit to `build/bin/`** via `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, so
+  the documented `./build/bin/cvis-*` run commands (server, bench, mnist-demo) are
+  correct as written.
+
+### Notes
+
+- **FR-41 (gated real-ONNX CV showcase) is deferred** — the always-built
+  `MnistBackend` covers the CPU-tested demo this iteration; the gated ONNX Runtime
+  real-model path remains designed-but-deferred and, if added, stays OFF by default
+  and excluded from CPU CI. The honest "what runs where" matrix is unchanged: the
+  CV model lives in the ✅ CPU/CI-tested bucket; gRPC/ONNX/TensorRT stay gated.
+- The demo model is deterministic within a documented tolerance (predicted class
+  exact; logits within abs 1e-3) so the behaviour is CI-asserted (FR-37/NFR-17).
+
+## [0.2.0] — 2026-11-28
+
 ### Added
 
 - **Doxygen documentation setup (minor).** Opt-in `CVIS_BUILD_DOCS` CMake option
@@ -96,5 +152,7 @@ default.
   GPU CI (R-1), the Vulkan benchmark compute path (OQ-1 / R-5), and empirical GPU
   latency baselining (NFR-1 / OQ-2).
 
-[Unreleased]: https://github.com/vladiant/cv-inference-server/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/vladiant/cv-inference-server/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/vladiant/cv-inference-server/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/vladiant/cv-inference-server/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/vladiant/cv-inference-server/releases/tag/v0.1.0

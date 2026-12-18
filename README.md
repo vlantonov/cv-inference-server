@@ -8,8 +8,9 @@ observability surface (Prometheus metrics), and a reproducible **benchmark
 harness** across compute paths.
 
 > **What actually runs where.** The dependency-free core — value types, batching,
-> scheduling, the echo backend, and metrics — builds and is fully tested on a
-> **bare CPU host with nothing but CMake + a C++20 compiler**. The heavier serving
+> scheduling, the echo backend, a **real MNIST digit-classifier backend**, and
+> metrics — builds and is fully tested on a **bare CPU host with nothing but
+> CMake + a C++20 compiler**. The heavier serving
 > and acceleration layers (gRPC transport, ONNX Runtime / TensorRT backends,
 > Prometheus HTTP exposer, YAML/CLI config, CUDA/Vulkan benchmark paths) are
 > **auto-gated**: they compile in only when their dependencies (or opt-in build
@@ -41,12 +42,14 @@ three honest buckets:
 |---|---|
 | Core value types (`Tensor`, `TensorView`, `DataType`, `Shape`, `InferRequest`, `InferResponse`, `Status`, `Expected`) | RAII, move-only tensors; no I/O, no GPU. |
 | `IInferenceBackend` abstraction + `FakeBackend` (echo) | Backend factory with graceful "unknown/unavailable backend" failures. |
+| `MnistBackend` — real MNIST digit classifier | Dependency-free 2-layer MLP (`{N,1,28,28}` float32 → `logits {N,10}`); embedded, maintainer-trained weights (~96.7% test accuracy); always-built builtin registered under the stable name `"mnist"`. A capability demonstrator, not a production classifier. |
+| `cvis-mnist-demo` example app | Drives the real `DynamicBatcher → Scheduler → MnistBackend → demux` pipeline on bundled 28×28 PGM digits and prints the predicted digit + softmax probabilities. Built with `CVIS_BUILD_EXAMPLES` (default ON). |
 | `DynamicBatcher` | Coalesce by model; flush on **max batch size OR max-wait deadline**; correct demux by correlation id; disable path (batch-of-one); bounded queue → `RESOURCE_EXHAUSTED` backpressure. |
 | `Scheduler` | Round-robin fairness (no starvation), bounded in-flight batches, error propagation. |
 | `MetricsRegistry` | Counters / gauges / histograms; Prometheus **text exposition** rendering. |
 | `cvis-bench` CPU path | Batch × concurrency sweep, p50/p99/mean/max + throughput, JSON + CSV with hardware/reproducibility metadata. |
 | `cvis-server` core pipeline | Boots the batcher/scheduler/registry and holds ready models even when the gRPC transport is not compiled. |
-| 34 GoogleTest unit tests, ASan + TSan clean | Sanitizer matrix runs in CI. |
+| 46 GoogleTest unit tests, ASan + TSan clean | Sanitizer matrix runs in CI; includes the `MnistBackend` golden-value / determinism / input-contract tests and a deterministic demo smoke check. |
 
 ### ⚙️ Present but GPU-only / flag-gated / manually validated
 
@@ -71,6 +74,7 @@ validated only on appropriate hardware — not in CPU CI.
 
 | Capability | Reference |
 |---|---|
+| Gated **real-ONNX CV showcase** (bundled pre-trained ONNX model behind the ONNX Runtime backend) | FR-41 — deferred this iteration; the always-built `MnistBackend` covers the CPU-tested demo. Remains gated OFF / excluded from CPU CI if/when added. |
 | Runtime model **load/unload** management RPCs (`LoadModel`/`UnloadModel`) | FR-5 / OQ-6 — startup-time loading is the v1 requirement; management methods exist in the proto contract but may return `UNIMPLEMENTED`. |
 | GPU CI (automated CUDA/TensorRT build+bench) | R-1 — requires GPU runners. |
 | Vulkan benchmark compute path | OQ-1 / R-5 — best-effort, benchmark-only, currently a gated stub. |
@@ -88,7 +92,7 @@ machine.
 | Module (library) | Responsibility |
 |---|---|
 | `cvis_core` | Value types: tensors, shapes, dtypes, request/response, `Status`/`Expected`. No I/O, no gRPC, no CUDA. |
-| `cvis_backends` | `IInferenceBackend` + `FakeBackend` (always); `OnnxRuntimeBackend` / `TensorRtBackend` (gated). Factory-constructed. |
+| `cvis_backends` | `IInferenceBackend` + `FakeBackend` (echo) and `MnistBackend` (real MNIST digit classifier) always built; `OnnxRuntimeBackend` / `TensorRtBackend` (gated). Factory-constructed. |
 | `cvis_batching` | `DynamicBatcher`: coalesce by model, flush on size or deadline, demux, disable path, bounded-queue backpressure. |
 | `cvis_scheduler` | `Scheduler`: round-robin fair dispatch, bounded in-flight batches, worker pool. |
 | `cvis_metrics` | `MetricsRegistry` + Prometheus text rendering + (gated) HTTP exposer. |
@@ -96,6 +100,7 @@ machine.
 | `cvis_runtime` | Composition root: `Config` loader, `ModelRegistry`, `ServerApp` lifecycle. |
 | `cvis-server` (exe) | Thin `main()` wiring `cvis_runtime`. |
 | `cvis-bench` (exe) | Benchmark harness over `backends` (does not depend on `api`). |
+| `cvis-mnist-demo` (exe) | Example app driving the real batcher→scheduler→`MnistBackend`→demux pipeline on a bundled PGM digit. Built with `CVIS_BUILD_EXAMPLES` (default ON). |
 
 ### Request lifecycle
 
@@ -122,6 +127,7 @@ flowchart TB
     subgraph backends[backends]
         IBE{{IInferenceBackend}}
         FAKE[FakeBackend]
+        MNIST[MnistBackend\nMNIST classifier]
         ORT[OnnxRuntimeBackend\ngated]
         TRT[TensorRtBackend\ngated]
     end
@@ -135,6 +141,7 @@ flowchart TB
     SVC --> REQ --> BATCHER --> Q
     Q --> SCH --> WK --> IBE
     IBE --> FAKE
+    IBE --> MNIST
     IBE -.gated.-> ORT
     IBE -.gated.-> TRT
     WK -->|demux outputs| SVC
@@ -212,6 +219,7 @@ dependency).
 | `CVIS_SANITIZER` | `address` | Sanitizer to use when enabled: `address` \| `thread`. |
 | `CVIS_BUILD_TESTS` | ON | Build unit tests and register them with CTest. |
 | `CVIS_BUILD_BENCH` | ON | Build the `cvis-bench` harness. |
+| `CVIS_BUILD_EXAMPLES` | ON | Build the example apps (`cvis-mnist-demo`), each emitted to `build/bin/`. |
 | `CVIS_BUILD_DOCS` | OFF | Build the Doxygen API docs via the non-ALL `docs` target (requires `doxygen`; `graphviz`/`plantuml` for the graphs and C4 diagram). |
 | `CVIS_ENABLE_GRPC` | auto | gRPC transport; ON iff protobuf + gRPC are found. |
 | `CVIS_ENABLE_ONNXRUNTIME` | auto | ONNX Runtime backend; ON iff `onnxruntime` is found. |
@@ -224,6 +232,43 @@ The CMake configure step prints a summary of which layers are enabled.
 
 ## Running
 
+### MNIST digit classifier demo
+
+`cvis-mnist-demo` is the headline CPU capability of this iteration: a real MNIST
+digit classifier (`MnistBackend`, a dependency-free 2-layer MLP) driven through
+the **actual serving pipeline** (`DynamicBatcher → Scheduler → MnistBackend →
+demux`) on a bundled 28×28 PGM image. It runs on any bare CPU host — no gRPC, no
+GPU, no heavy dependency.
+
+```bash
+# Zero-arg: classifies the bundled default image (assets/digit_7.pgm).
+./build/bin/cvis-mnist-demo
+
+# Or classify your own 28x28 PGM (ASCII P2 or binary P5, maxval <= 255):
+./build/bin/cvis-mnist-demo --image apps/mnist_demo/assets/digit_3.pgm
+```
+
+Example output for the default image:
+
+```text
+loaded image: .../apps/mnist_demo/assets/digit_7.pgm
+correlation_id: demo-0
+predicted digit: 7
+probabilities:
+  0: ...
+  1: ...
+  ...
+  7: ...  <= argmax
+  ...
+```
+
+The input is normalised to `[0, 1]` (pixel / maxval) to honour the backend's
+input contract; the output is the predicted digit plus the softmax probabilities
+for all ten classes. Ten bundled samples (`apps/mnist_demo/assets/digit_0.pgm` …
+`digit_9.pgm`) are each classified correctly. The model is a small capability
+demonstrator (~96.7% MNIST test accuracy), not a production-grade classifier.
+See [`apps/mnist_demo/README.md`](apps/mnist_demo/README.md) for details.
+
 ### Server
 
 ```bash
@@ -233,8 +278,10 @@ The CMake configure step prints a summary of which layers are enabled.
 On a CPU-only build the server boots the core pipeline with a default `echo`
 (`fake`) model, reports that the gRPC transport is not compiled, and (if the
 prometheus-cpp HTTP exposer was built) serves `/metrics`. With the config layer
-compiled in, `-c/--config <file.yaml>` plus `--grpc-bind` / `--metrics-bind` /
-`--metrics-port` overrides are available. Shutdown is graceful on `SIGINT`/`SIGTERM`.
+compiled in, the default config also registers the always-built `"mnist"`
+classifier so `cvis-server` serves it where gRPC is enabled; `-c/--config
+<file.yaml>` plus `--grpc-bind` / `--metrics-bind` / `--metrics-port` overrides
+are available. Shutdown is graceful on `SIGINT`/`SIGTERM`.
 
 ### Benchmark
 
@@ -261,8 +308,10 @@ hardware.
 
 ## Testing & sanitizers
 
-34 GoogleTest unit tests cover the core types, fake backend, backend factory,
-metrics, scheduler, and dynamic batcher.
+46 GoogleTest unit tests cover the core types, fake backend, the `MnistBackend`
+classifier (golden argmax + logits within 1e-3, determinism, batching,
+input-contract rejection, per-request demux, pipeline integration, factory-by-name,
+empty-batch), the backend factory, metrics, scheduler, and dynamic batcher.
 
 ```bash
 # Default CPU test run
@@ -285,9 +334,11 @@ setarch "$(uname -m)" -R ctest --test-dir build-asan --output-on-failure
 > `gtest_discover_tests(... DISCOVERY_MODE PRE_TEST)` this keeps the sanitizer jobs
 > reproducible on high-entropy kernels (see the CHANGELOG D-1 note).
 
-CI runs the CPU Release build + test suite and the ASan/TSan matrix on both GitHub
-Actions and GitLab CI. Tagged releases build, test, package a CPack TGZ, and
-attach it to the GitHub Release.
+CI runs the CPU Release build + test suite (including a deterministic
+`cvis-mnist-demo` smoke check that asserts `predicted digit: 7` for the bundled
+default image) and the ASan/TSan matrix on both GitHub Actions and GitLab CI.
+Tagged releases build, test, package a CPack TGZ, and attach it to the GitHub
+Release.
 
 ---
 

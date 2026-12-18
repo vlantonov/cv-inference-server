@@ -26,10 +26,11 @@ the core.
    out what's missing, keep a green CPU build. Contrast with hard-required deps.
 6. **Making it measurable** — the transport-free bench harness; batch × concurrency
    sweep; JSON/CSV + reproducibility metadata. *(Insert GPU numbers when available.)*
-7. **Testing story** — 34 GoogleTest tests, GoogleMock over `IInferenceBackend`, and
+7. **Testing story** — 46 GoogleTest tests, GoogleMock over `IInferenceBackend`, and
    the ASan/TSan matrix. The **D-1** war story: sanitizer test discovery aborting on
    high-ASLR kernels and the `PRE_TEST` + `setarch -R` fix — a concrete, subtle bug
-   worth explaining.
+   worth explaining. Also the `MnistBackend` golden-value / determinism tests that
+   make a hand-rolled CV model CI-verifiable within a documented tolerance.
 8. **What's deferred and why** — honest scope: GPU CI (R-1), runtime load/unload
    (FR-5/OQ-6), Vulkan (OQ-1/R-5).
 

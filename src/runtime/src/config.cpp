@@ -16,6 +16,13 @@ Config defaultConfig() {
     echo.model_id = "echo";
     echo.backend = "fake";
     cfg.models.push_back(std::move(echo));
+
+    // Always-built CPU MNIST classifier (design §5.2): served where gRPC is
+    // enabled, and otherwise still loaded (readiness-visible).
+    backends::ModelConfig mnist;
+    mnist.model_id = "mnist";
+    mnist.backend = "mnist";
+    cfg.models.push_back(std::move(mnist));
     return cfg;
 }
 

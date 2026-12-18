@@ -55,6 +55,10 @@ if(CVIS_BUILD_BENCH)
     add_subdirectory(apps/bench)
 endif()
 
+if(CVIS_BUILD_EXAMPLES)
+    add_subdirectory(apps/mnist_demo)
+endif()
+
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
@@ -77,6 +81,7 @@ message(STATUS "  Build type ............ ${CMAKE_BUILD_TYPE}")
 message(STATUS "  C++ standard .......... ${CMAKE_CXX_STANDARD}")
 message(STATUS "  Tests (CVIS_BUILD_TESTS) . ${CVIS_BUILD_TESTS}")
 message(STATUS "  Bench (CVIS_BUILD_BENCH) . ${CVIS_BUILD_BENCH}")
+message(STATUS "  Examples (CVIS_BUILD_EXAMPLES) . ${CVIS_BUILD_EXAMPLES}")
 message(STATUS "  Docs  (CVIS_BUILD_DOCS) .. ${CVIS_BUILD_DOCS}")
 message(STATUS "  Sanitizers ............ ${CVIS_ENABLE_SANITIZERS} (${CVIS_SANITIZER})")
 message(STATUS "  -- optional / gated deps --")

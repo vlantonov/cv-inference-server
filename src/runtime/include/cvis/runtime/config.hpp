@@ -47,7 +47,10 @@ struct Config {
 core::Expected<Config> loadConfig(int argc, char** argv);
 
 /**
- * @brief Return a minimal CPU-only default configuration (one echo model).
+ * @brief Return a minimal CPU-only default configuration.
+ *
+ * Contains the always-available "echo" (fake) model and the always-built
+ * dependency-free "mnist" classifier (design §5.2).
  * @ingroup cvis_runtime
  */
 Config defaultConfig();

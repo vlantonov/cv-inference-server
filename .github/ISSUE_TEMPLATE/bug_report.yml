@@ -1,0 +1,99 @@
+name: Bug report
+description: Report something that is broken or behaves unexpectedly
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please search [existing issues](https://github.com/vlantonov/cv-inference-server/issues) first.
+        Redact secrets and personal data from any logs you paste.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the actual behavior.
+      placeholder: When I run cvis-server with X, Y happens.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of commands or code that triggers the bug (configure/build flags, run args).
+      placeholder: |
+        1. cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        2. cmake --build build -j
+        3. ./build/bin/cvis-server ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release tag (see VERSION), or commit hash.
+      placeholder: v0.2.0 or 1a2b3c4
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      description: Which layer or executable is involved?
+      options:
+        - cvis-server (runtime/composition)
+        - cvis-bench (benchmark harness)
+        - cvis_core (value types)
+        - cvis_backends (FakeBackend / ONNX Runtime / TensorRT)
+        - cvis_batching (DynamicBatcher)
+        - cvis_scheduler
+        - cvis_metrics
+        - cvis_api (gRPC transport)
+        - Build system (CMake)
+        - Tests
+        - Documentation / Doxygen
+        - Other / not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      multiple: true
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Other
+  - type: textarea
+    id: environment
+    attributes:
+      label: Build and environment details
+      description: Compiler and version (GCC/Clang), CMake version, build type, and any enabled optional layers (gRPC, ONNX Runtime, CUDA, TensorRT, Vulkan bench, sanitizers).
+      placeholder: |
+        Compiler: g++ 13.2.0
+        CMake: 3.28.1
+        Build type: Release
+        Enabled: CVIS_ENABLE_GRPC=ON, CVIS_ENABLE_ONNXRUNTIME=OFF
+        GPU/CUDA: none (CPU-only)
+      render: shell
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      description: Build/configure errors, server logs, or test output. Pasted automatically into a code block.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I can reproduce this on the latest release or default branch.

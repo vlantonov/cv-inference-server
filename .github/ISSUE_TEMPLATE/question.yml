@@ -1,0 +1,34 @@
+name: Question or documentation issue
+description: Ask a usage question or point out unclear or missing documentation
+title: "[Docs]: "
+labels: ["question", "documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search [existing issues](https://github.com/vlantonov/cv-inference-server/issues) first.
+        Use this form for usage questions, or when the README or [docs/](https://github.com/vlantonov/cv-inference-server/tree/main/docs) are wrong, missing, or confusing.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of issue is this?
+      options:
+        - Documentation is missing
+        - Documentation is wrong or outdated
+        - Documentation is unclear
+        - Usage or build question
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Where did you look?
+      description: Link to the page, file, or section (README, docs/, Doxygen pages).
+      placeholder: https://github.com/vlantonov/cv-inference-server/blob/main/README.md#build-cpu-only-default
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What were you trying to do, and what is the gap or confusion?
+    validations:
+      required: true

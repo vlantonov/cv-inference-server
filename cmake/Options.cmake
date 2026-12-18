@@ -13,6 +13,7 @@ set_property(CACHE CVIS_SANITIZER PROPERTY STRINGS address thread)
 
 option(CVIS_BUILD_TESTS "Build unit tests and register them with CTest" ON)
 option(CVIS_BUILD_BENCH "Build the cvis_bench benchmark harness"        ON)
+option(CVIS_BUILD_EXAMPLES "Build example/demo programs (cvis-mnist-demo)" ON)
 
 # TensorRT implies CUDA (design §5.2).
 if(CVIS_ENABLE_TENSORRT AND NOT CVIS_ENABLE_CUDA)

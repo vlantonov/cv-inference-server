@@ -1,6 +1,7 @@
 #include "cvis/backends/backend.hpp"
 
 #include "cvis/backends/fake_backend.hpp"
+#include "cvis/backends/mnist_backend.hpp"
 
 #ifdef CVIS_ENABLE_ONNXRUNTIME
 #include "cvis/backends/onnxruntime_backend.hpp"
@@ -32,6 +33,7 @@ BackendFactory::create(std::string_view name) const {
 
 void BackendFactory::registerBuiltins() {
     registerBackend("fake", [] { return std::make_unique<FakeBackend>(); });
+    registerBackend("mnist", [] { return std::make_unique<MnistBackend>(); }); // NEW, always
 #ifdef CVIS_ENABLE_ONNXRUNTIME
     registerBackend("onnxruntime", [] { return std::make_unique<OnnxRuntimeBackend>(); });
 #endif

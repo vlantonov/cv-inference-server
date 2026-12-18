@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(cv-inference-server
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "GPU-accelerated CV inference server (portfolio)"
     LANGUAGES CXX)
 
@@ -12,6 +12,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Emit all app executables into <build>/bin so the documented run commands
+# (./build/bin/cvis-server, cvis-bench, cvis-mnist-demo) work as written.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -55,6 +59,10 @@ if(CVIS_BUILD_BENCH)
     add_subdirectory(apps/bench)
 endif()
 
+if(CVIS_BUILD_EXAMPLES)
+    add_subdirectory(apps/mnist_demo)
+endif()
+
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
@@ -74,9 +82,11 @@ include(Docs)
 message(STATUS "")
 message(STATUS "cv-inference-server ${PROJECT_VERSION} configuration:")
 message(STATUS "  Build type ............ ${CMAKE_BUILD_TYPE}")
+message(STATUS "  Executable output dir . ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 message(STATUS "  C++ standard .......... ${CMAKE_CXX_STANDARD}")
 message(STATUS "  Tests (CVIS_BUILD_TESTS) . ${CVIS_BUILD_TESTS}")
 message(STATUS "  Bench (CVIS_BUILD_BENCH) . ${CVIS_BUILD_BENCH}")
+message(STATUS "  Examples (CVIS_BUILD_EXAMPLES) . ${CVIS_BUILD_EXAMPLES}")
 message(STATUS "  Docs  (CVIS_BUILD_DOCS) .. ${CVIS_BUILD_DOCS}")
 message(STATUS "  Sanitizers ............ ${CVIS_ENABLE_SANITIZERS} (${CVIS_SANITIZER})")
 message(STATUS "  -- optional / gated deps --")

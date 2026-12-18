@@ -4,6 +4,8 @@
 set(_cvis_backend_sources
     src/backend_factory.cpp
     src/fake_backend.cpp
+    src/mnist_backend.cpp          # always-built CPU MNIST classifier (design §7.1)
+    src/mnist_mlp_weights.cpp      # embedded weights (generated, committed)
 )
 
 if(CVIS_ENABLE_ONNXRUNTIME)

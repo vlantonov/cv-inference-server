@@ -6,6 +6,41 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Docker container build (minor, build/tooling).** A self-contained,
+  **CPU-only** multi-stage [`Dockerfile`](Dockerfile) at the repo root. The
+  `builder` stage (pinned `ubuntu:24.04`) installs only the CI toolchain
+  (`cmake g++ make ca-certificates util-linux`), configures and builds the CPU
+  Release, **runs the full `ctest` suite in-image** (a red suite aborts the image
+  build), runs the deterministic MNIST smoke check (`predicted digit: 7`), then
+  `cmake --install`s into `/opt/cv-inference-server`. The slim `runtime` stage
+  (`ubuntu:24.04`) adds only `libstdc++6`, copies the install tree (`bin/` +
+  `share/cv-inference-server/mnist/` assets), runs as a **non-root** system user
+  (`cvis`, uid/gid 999), and defaults to `CMD ["cvis-server"]`. Verified locally:
+  image builds in ~1m54s, in-image `ctest` → `100% tests passed … out of 46`,
+  runtime image size ~78.9 MB, `docker run --rm <image> cvis-mnist-demo` →
+  `predicted digit: 7`, default `cvis-server` boots the core pipeline
+  (gRPC gated OFF) and drains gracefully on SIGTERM. `EXPOSE 50051 9090` is
+  informational only — the CPU-only build does **not** bind those ports (gRPC /
+  metrics HTTP stay gated). No new source / CMake / test changes.
+- **`.dockerignore`** keeping the build context small (excludes `build/`,
+  `build-*/`, `.git/`, `dist/`, `.deps/`, and local artifacts).
+- **Docker build CI job (patch).** New `Docker` workflow
+  ([`.github/workflows/docker.yml`](.github/workflows/docker.yml)) on push/PR to
+  `main`: it runs `docker build` (so the in-image `ctest` suite gates the build),
+  smoke-tests the MNIST demo on the slim runtime image, and prints the image size.
+  Lean and free-tier safe — **no registry push, no secrets**. Design notes:
+  [docs/ci-cd/cv-inference-server-pipeline.md](docs/ci-cd/cv-inference-server-pipeline.md).
+
+### Notes
+
+- **No registry publishing yet** — the Docker workflow only proves the image
+  builds and runs; nothing is pushed.
+- **GitLab Docker mirror intentionally deferred** — a GitLab equivalent would need
+  a privileged `docker:dind` service, heavier than the repo's "plain apt packages"
+  CI contract; it is deferred rather than half-wired.
+
 ## [0.3.0] — 2026-12-19
 
 A real, dependency-free CV model now runs on the **default CPU build** and is

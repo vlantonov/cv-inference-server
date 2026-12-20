@@ -6,8 +6,8 @@ docs toolchain is plain apt packages, and no source / CMake / Doxygen config is
 changed to publish.
 
 > Scope: this document covers the *docs publishing* jobs plus the **MNIST demo
-> smoke check and packaging** notes below. The build-test, sanitizer, and
-> release pipelines are documented inline in their own files
+> smoke check, packaging, and Docker image build** notes below. The build-test,
+> sanitizer, and release pipelines are documented inline in their own files
 > (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.gitlab-ci.yml`).
 
 ## MNIST demo smoke check (build-test stage)
@@ -60,6 +60,72 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 cpack -G TGZ --config build/CPackConfig.cmake -B dist
 tar tzf dist/cv-inference-server-*-Linux-*.tar.gz
+```
+
+## Docker image build
+
+A self-contained, **CPU-only** multi-stage `Dockerfile` at the repo root builds
+and runs the server with nothing but Docker — same contract as the rest of the
+pipeline: plain apt packages, no GPU, no optional deps, no paid/cloud features.
+
+**Why multi-stage.** The project's core contract is a green Release build +
+`ctest` on a bare CPU host (every heavy/GPU dependency auto-gates OFF, GoogleTest
+is fetched via FetchContent). So the `builder` stage (pinned `ubuntu:24.04`)
+needs nothing beyond the CI toolchain — `cmake g++ make ca-certificates
+util-linux`, exactly mirroring `default.before_script` in `.gitlab-ci.yml` and the
+GitHub Actions setup. The builder:
+
+1. configures + builds the plain CPU Release (`cmake -S . -B build
+   -DCMAKE_BUILD_TYPE=Release` then `cmake --build`),
+2. **runs the full `ctest` suite in-image** — a red suite *aborts the image
+   build*, so we never ship an image whose tests don't pass (same discipline as
+   the `build-test` job; test discovery is deferred via `DISCOVERY_MODE
+   PRE_TEST`, and the sanitizer-only `setarch -R` is not needed here),
+3. runs the deterministic MNIST smoke check (`predicted digit: 7`), and
+4. `cmake --install`s into `/opt/cv-inference-server` using the existing
+   `install(TARGETS ...)` rules — no CMake changes.
+
+The `runtime` stage (also `ubuntu:24.04`, matched base to avoid libstdc++ ABI
+surprises) copies **only** the install tree (`bin/` + the bundled
+`share/cv-inference-server/mnist/` assets), adds just `libstdc++6`, and runs as a
+**non-root** system user (`cvis`, uid/gid 999). `WORKDIR` is the install `bin/`
+on purpose: the MNIST demo resolves its bundled image via the relative fallback
+`../share/cv-inference-server/mnist/digit_7.pgm`, which only resolves when CWD is
+`<prefix>/bin`. `EXPOSE 50051 9090` is **informational only** — the default
+CPU-only build does *not* bind those ports (gRPC and the metrics HTTP exposer are
+compiled in only under `CVIS_ENABLE_GRPC` / `CVIS_ENABLE_METRICS_HTTP`). The
+resulting runtime image is ~78.9 MB. A `.dockerignore` keeps the build context
+small (excludes `build/`, `build-*/`, `.git/`, `dist/`, `.deps/`, and local
+artifacts), mirroring `.gitignore`'s build/output patterns.
+
+### CI job — `.github/workflows/docker.yml`
+
+A dedicated lean `Docker` workflow, triggered on push/PR to `main`, validates the
+Dockerfile the way a developer would locally. It uses the Docker preinstalled on
+the GitHub-hosted runner (no `setup-buildx`, no registry login, no secrets) and
+does **not** push anywhere — it only proves the image builds and runs:
+
+- **Build image** — `docker build` runs the multi-stage build, so the in-image
+  `ctest` suite gates the step (a failing test aborts the build).
+- **Runtime smoke** — `docker run --rm <image> cvis-mnist-demo` on the slim
+  runtime image must print `predicted digit: 7`, proving the shipped artifacts
+  actually work end-to-end.
+- **Image size** — printed for visibility (portfolio signal).
+
+**GitLab mirror deferred.** The rest of the pipeline is mirrored 1:1 in
+`.gitlab-ci.yml`, but a GitLab Docker-build equivalent needs a privileged
+`docker:dind` service, which is heavier than the "plain apt packages" contract
+the other jobs keep. That mirror is intentionally deferred rather than
+half-wired. There is also **no registry publishing yet** — the job stops at build
++ smoke.
+
+### Reproduce locally
+
+```sh
+docker build --no-cache -t cv-inference-server:local .
+docker run --rm cv-inference-server:local cvis-mnist-demo   # -> predicted digit: 7
+docker run --rm cv-inference-server:local                   # cvis-server; gRPC gated OFF, waits for SIGINT/SIGTERM
+docker images cv-inference-server:local --format '{{.Size}}'
 ```
 
 ## Docs toolchain

@@ -1,0 +1,51 @@
+# Docker image build for cv-inference-server.
+#
+# This validates the root Dockerfile the same way a developer would locally:
+# `docker build` runs the multi-stage build, and the builder stage already
+# configures + builds the CPU Release AND runs the full ctest suite in-image,
+# so a red test suite fails the image build (we never publish an untested
+# image). After the image is built we run the deterministic MNIST smoke check
+# against the slim RUNTIME image to prove the shipped artifacts actually work.
+#
+# Deliberately lean and free-tier safe: it uses the Docker preinstalled on the
+# GitHub-hosted runner (no setup-buildx, no registry login, no secrets) and does
+# NOT push anywhere -- it only proves the image builds and runs (design §12).
+#
+# GitLab mirror philosophy: the rest of the pipeline is mirrored 1:1 in
+# .gitlab-ci.yml, but a GitLab equivalent needs a privileged docker:dind service
+# which is heavier than the "plain apt packages" contract the other jobs keep.
+# That mirror is intentionally deferred rather than half-wired here.
+name: Docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel superseded runs on the same ref to save free-tier minutes.
+concurrency:
+  group: docker-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker-build:
+    name: Build image + runtime smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The builder stage runs ctest in-image; a failing test aborts this step.
+      - name: Build Docker image (builds + tests in-image)
+        run: docker build -t cv-inference-server:ci .
+
+      # Prove the slim runtime image works end-to-end: the always-built MNIST
+      # demo drives the real pipeline on a bundled digit and must recognise 7.
+      - name: Smoke-test MNIST demo in runtime image
+        run: |
+          docker run --rm cv-inference-server:ci cvis-mnist-demo | tee demo.out
+          grep -q "predicted digit: 7" demo.out
+
+      # Report the final image size for visibility (portfolio signal).
+      - name: Show image size
+        run: docker images cv-inference-server:ci --format '{{.Repository}}:{{.Tag}} {{.Size}}'

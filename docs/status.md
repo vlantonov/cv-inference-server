@@ -4,7 +4,7 @@
 - **Doc type:** Running project status (PM-facing ground truth)
 - **CMake version:** 0.3.0 (release tag applied separately by the PM via the
   semver-version-publish skill)
-- **Last updated:** 2026-12-19 (Documentation stage)
+- **Last updated:** 2026-12-20 (Documentation stage)
 
 This is the concise, authoritative summary of *what is actually implemented and
 validated* versus designed-but-gated versus deferred. It exists so the next
@@ -32,6 +32,7 @@ only where their deps or GPU hardware are present.
 | **4** | GPU/accelerated serving: gRPC transport, ONNX Runtime (CPU + CUDA EP), TensorRT backend, HTTP `/metrics`, YAML/CLI config | ⚙️ **Code present, gated.** Auto-gated by dependency detection or opt-in flags; compiled and exercised only where deps/GPU exist — **not** in CPU CI. |
 | **5** | Benchmark harness | ✅ CPU path **runnable everywhere** (batch × concurrency sweep, p50/p99/mean/max + throughput, JSON + CSV, reproducibility metadata). ⚙️ CUDA cells GPU-only; Vulkan best-effort/stub. |
 | **Docs** | Generated API documentation (Doxygen) | ✅ **Shipped.** Doxygen comments across all `cvis_*` headers + mains (nine module pages), `@mainpage`, and a **C4 Component View** diagram (C4-PlantUML). Opt-in `CVIS_BUILD_DOCS` / non-ALL `docs` target; published to GitHub + GitLab Pages on the default branch via CI (pending one-time Pages enablement). |
+| **Packaging** | Container image (Docker) | ✅ **Shipped & CI-verified.** Self-contained, CPU-only, multi-stage `Dockerfile` (builder runs the full `ctest` suite + MNIST smoke in-image; slim non-root runtime image ~78.9 MB). Built on push/PR by the `Docker` workflow. **No registry publishing yet**; **GitLab Docker mirror deferred**. |
 
 ---
 
@@ -66,6 +67,16 @@ only where their deps or GPU hardware are present.
   into `build/docs/html`. Published to GitHub Pages (`Docs` workflow) and GitLab
   Pages (`pages` job) on the default branch. Design note:
   `docs/design/doxygen-c4.md`.
+- **Docker container build**: self-contained, CPU-only, multi-stage `Dockerfile`
+  (repo root). The builder stage configures/builds the CPU Release, runs the full
+  `ctest` suite **and** the deterministic MNIST smoke check in-image (a red suite
+  aborts the build), then installs into `/opt/cv-inference-server`. The slim
+  `runtime` stage adds only `libstdc++6`, copies the install tree (`bin/` +
+  `share/cv-inference-server/mnist/`), and runs as a **non-root** user (`cvis`).
+  Image ~78.9 MB. Built on push/PR to `main` by the `Docker` workflow
+  (`.github/workflows/docker.yml`) — builds (tests run in-image) + MNIST runtime
+  smoke, no registry push. `.dockerignore` keeps the build context small.
+  **No registry publishing yet; GitLab Docker mirror deferred.**
 
 ### Present but gated / manually validated
 - gRPC transport (`cvis_api`: unary + streaming, health/readiness) — `CVIS_ENABLE_GRPC`.
@@ -87,6 +98,8 @@ only where their deps or GPU hardware are present.
 | Runtime model load/unload management RPCs | FR-5 / OQ-6 | Deferred; startup-time load is the v1 requirement. Proto methods exist, may return `UNIMPLEMENTED`. |
 | Vulkan benchmark compute path | OQ-1 / R-5 | Best-effort, benchmark-only; currently a gated stub. |
 | Empirical GPU latency baselining | NFR-1 / OQ-2 | Fill in real p50/p99 numbers once run on GPU hardware. |
+| Publish the Docker image to a registry | — | The `Docker` CI job only builds + smoke-tests the image; no registry push yet (no credentials/secrets wired). |
+| GitLab Docker build mirror | — | Deferred: would need a privileged `docker:dind` service, heavier than the repo's plain-apt CI contract. |
 
 ---
 

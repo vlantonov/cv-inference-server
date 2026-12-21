@@ -1,0 +1,54 @@
+# Keep the Docker build context small and deterministic. Everything the builder
+# stage needs is produced from source *inside* the image (CMake configure/build,
+# FetchContent for GoogleTest), so local build trees, caches and artifacts must
+# never be shipped into the context -- they only bloat it and can poison the
+# in-image build. Mirrors .gitignore's build/output patterns (design §12, NFR-8).
+
+# Version control / CI metadata -- irrelevant to the build.
+.git/
+.gitignore
+.gitlab-ci.yml
+
+# CMake build + install/staging trees (see .gitignore).
+build/
+Build/
+build-*/
+/install/
+/dist/
+/stage/
+
+# FetchContent download cache (GoogleTest) -- re-fetched inside the builder.
+.deps/
+.cache/
+
+# CPack output & CMake scratch.
+_CPack_Packages/
+CPackConfig.cmake
+CPackSourceConfig.cmake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+*.tar.gz
+*.tgz
+
+# Compiled artifacts that should never be committed anyway.
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.out
+*.exe
+
+# Docker's own files -- no need to send them into the context.
+Dockerfile
+.dockerignore
+
+# Editor / OS noise.
+*.swp
+*.tmp
+*.log
+*.bak
+.DS_Store

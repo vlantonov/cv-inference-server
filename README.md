@@ -306,6 +306,43 @@ hardware.
 
 ---
 
+## Container (Docker)
+
+A self-contained, **CPU-only** [`Dockerfile`](Dockerfile) builds and runs the
+server with nothing but Docker — no local toolchain, no GPU, no optional deps. It
+is **multi-stage**: the `builder` stage (pinned `ubuntu:24.04`) configures and
+builds the CPU Release, **runs the full `ctest` suite in-image** (a red suite
+aborts the image build), runs the deterministic MNIST smoke check
+(`predicted digit: 7`), then installs into `/opt/cv-inference-server`. The slim
+`runtime` stage copies only the install tree (`bin/` + the bundled MNIST assets),
+adds just `libstdc++6`, and runs as a **non-root** system user (`cvis`). The
+resulting image is ~79 MB.
+
+```bash
+# Build the image (configures, builds, and runs the full test suite in-image).
+docker build -t cv-inference-server .
+
+# Run the MNIST digit-classifier demo on the bundled default image.
+docker run --rm cv-inference-server cvis-mnist-demo
+
+# Run the server (default CMD). gRPC is gated OFF in the CPU-only image, so this
+# brings the core pipeline up and waits for SIGINT/SIGTERM for a graceful drain.
+docker run --rm cv-inference-server
+```
+
+`EXPOSE 50051 9090` is declared for informational purposes only — the default
+CPU-only build does **not** bind those ports; the gRPC transport and the metrics
+HTTP exposer are compiled in only when their optional deps are present
+(`CVIS_ENABLE_GRPC` / `CVIS_ENABLE_METRICS_HTTP`), matching the
+[Feature status](#feature-status) gating. The image is **not** published to a
+registry — the build is validated on push/PR by the `Docker` workflow
+([`.github/workflows/docker.yml`](.github/workflows/docker.yml)), which builds the
+image (tests run in-image) and smoke-tests the MNIST demo on the runtime image.
+See [docs/ci-cd/cv-inference-server-pipeline.md](docs/ci-cd/cv-inference-server-pipeline.md)
+for details.
+
+---
+
 ## Testing & sanitizers
 
 46 GoogleTest unit tests cover the core types, fake backend, the `MnistBackend`
